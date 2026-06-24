@@ -12,6 +12,9 @@ set -euo pipefail
 # Creation is idempotent: the control is POSTed, and if one with the same
 # identifier already exists (HTTP 409) the definition is PUT instead. Both
 # POST and PUT require an org-admin KOSLI_API_TOKEN.
+#
+# KOSLI_HOST and KOSLI_API_TOKEN may each be a comma-separated list, pairing
+# host[i] with token[i]. The control is upserted against every host/token pair.
 
 show_help() {
   cat <<'EOF'
@@ -34,8 +37,13 @@ identifier already exists (HTTP 409) the definition is PUT instead.
 
 Required environment variables:
   KOSLI_HOST       e.g. https://app.kosli.com
+                   may be a comma-separated list of hosts
   KOSLI_ORG        e.g. cyber-dojo
   KOSLI_API_TOKEN  org-admin API token (required for POST/PUT)
+                   may be a comma-separated list, paired with KOSLI_HOST
+
+When KOSLI_HOST and KOSLI_API_TOKEN are comma-separated lists they must have
+the same number of entries; host[i] is upserted using token[i].
 
 Options:
   -h             Show this help
@@ -82,45 +90,85 @@ identifier="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["i
 post_payload="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' "${control_file}")"
 put_payload="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.pop("identifier",None); print(json.dumps(d))' "${control_file}")"
 
-base_url="${KOSLI_HOST}/api/v2/controls/${KOSLI_ORG}"
 response_file="$(mktemp)"
-trap 'rm --force "${response_file}"' EXIT
+# rm -f (not --force): BSD rm on macOS has no long form, GNU rm accepts both.
+trap 'rm -f "${response_file}"' EXIT
+
+trim() {
+  # Strip leading/trailing whitespace from $1.
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "${s}"
+}
 
 kosli_curl() {
-  # $1 = HTTP method, $2 = url, $3 = json body
+  # $1 = HTTP method, $2 = url, $3 = json body, $4 = api token
   curl --silent --show-error \
     --output "${response_file}" \
     --write-out '%{http_code}' \
-    --user "${KOSLI_API_TOKEN}:unused" \
+    --user "$4:unused" \
     --header 'Content-Type: application/json' \
     --request "$1" \
     --data "$3" \
     "$2"
 }
 
-echo "POST ${base_url} (create ${identifier})"
-status="$(kosli_curl POST "${base_url}" "${post_payload}")"
+# Upsert the control against a single host using a single token.
+# Returns 0 on success, 1 on failure.
+upsert_control() {
+  local host="$1" token="$2"
+  local base_url="${host}/api/v2/controls/${KOSLI_ORG}"
+  local status
 
-if [ "${status}" = "201" ]; then
-  echo "Created ${identifier}:"
+  echo "POST ${base_url} (create ${identifier})"
+  status="$(kosli_curl POST "${base_url}" "${post_payload}" "${token}")"
+
+  if [ "${status}" = "201" ]; then
+    echo "Created ${identifier} on ${host}:"
+    cat "${response_file}"
+    return 0
+  fi
+
+  if [ "${status}" != "409" ]; then
+    echo "Unexpected status ${status} creating ${identifier} on ${host}:" >&2
+    cat "${response_file}" >&2
+    return 1
+  fi
+
+  echo "${identifier} already exists on ${host} (409); updating via PUT"
+  status="$(kosli_curl PUT "${base_url}/${identifier}" "${put_payload}" "${token}")"
+
+  if [ "${status}" != "200" ]; then
+    echo "Unexpected status ${status} updating ${identifier} on ${host}:" >&2
+    cat "${response_file}" >&2
+    return 1
+  fi
+
+  echo "Updated ${identifier} on ${host}:"
   cat "${response_file}"
-  exit 0
+  return 0
+}
+
+# KOSLI_HOST and KOSLI_API_TOKEN may each be comma-separated, pairing host[i]
+# with token[i]. Split both and require an equal number of entries.
+IFS=',' read -ra hosts <<< "${KOSLI_HOST}"
+IFS=',' read -ra tokens <<< "${KOSLI_API_TOKEN}"
+
+if [ "${#hosts[@]}" -ne "${#tokens[@]}" ]; then
+  echo "KOSLI_HOST has ${#hosts[@]} entries but KOSLI_API_TOKEN has ${#tokens[@]}; they must match" >&2
+  exit 2
 fi
 
-if [ "${status}" != "409" ]; then
-  echo "Unexpected status ${status} creating ${identifier}:" >&2
-  cat "${response_file}" >&2
-  exit 1
-fi
+# Attempt every host/token pair, then fail if any one of them failed, so a
+# single bad host does not silently skip the rest.
+overall_rc=0
+for i in "${!hosts[@]}"; do
+  host="$(trim "${hosts[$i]}")"
+  token="$(trim "${tokens[$i]}")"
+  if ! upsert_control "${host}" "${token}"; then
+    overall_rc=1
+  fi
+done
 
-echo "${identifier} already exists (409); updating via PUT"
-status="$(kosli_curl PUT "${base_url}/${identifier}" "${put_payload}")"
-
-if [ "${status}" != "200" ]; then
-  echo "Unexpected status ${status} updating ${identifier}:" >&2
-  cat "${response_file}" >&2
-  exit 1
-fi
-
-echo "Updated ${identifier}:"
-cat "${response_file}"
+exit "${overall_rc}"
