@@ -1,0 +1,28 @@
+name: Main - create/update controls in https://app.kosli.com
+
+# There is no kosli CLI support for controls yet, so bin/create-control talks to
+# the raw Kosli HTTP API. Each control is one idempotent call (create, or update
+# if it already exists). Add more controls by adding more bin/create-control calls.
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  KOSLI_ORG:       ${{ vars.KOSLI_ORG }}               # cyber-dojo
+  KOSLI_HOST:      ${{ vars.KOSLI_HOST }}              # https://app.kosli.com
+  KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+
+jobs:
+
+  create-controls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Create/Update controls
+        run: |
+          bin/create-control controls/SDLC-CTRL-0022.json # snyk-container-scan

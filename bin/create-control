@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Create (or update if it already exists) a Kosli control via the raw HTTP API.
+# There is no kosli CLI support for controls yet, so this talks directly to
+# POST/PUT /api/v2/controls/{org}.
+#
+# The control definition is read from a JSON file whose shape matches the API's
+# create payload, e.g. controls/SDLC-CTRL-0022.json:
+#   { "identifier": "...", "name": "...", "description": "...", "links": {...} }
+#
+# Creation is idempotent: the control is POSTed, and if one with the same
+# identifier already exists (HTTP 409) the definition is PUT instead. Both
+# POST and PUT require an org-admin KOSLI_API_TOKEN.
+
+show_help() {
+  cat <<'EOF'
+Usage: bin/create-control <control.json>
+
+Create (or update if it already exists) a Kosli control via the raw HTTP API.
+
+The control definition is read from a JSON file whose shape matches the API's
+create payload:
+  {
+    "identifier": "SDLC-CTRL-0022",
+    "name": "snyk container scan",
+    "description": "Container images are scanned for vulnerabilities",
+    "links": { "docs": "https://example.com/docs" }
+  }
+(identifier and name are required; description and links are optional)
+
+Creation is idempotent: the control is POSTed, and if one with the same
+identifier already exists (HTTP 409) the definition is PUT instead.
+
+Required environment variables:
+  KOSLI_HOST       e.g. https://app.kosli.com
+  KOSLI_ORG        e.g. cyber-dojo
+  KOSLI_API_TOKEN  org-admin API token (required for POST/PUT)
+
+Options:
+  -h             Show this help
+
+Example:
+  bin/create-control controls/SDLC-CTRL-0022.json
+EOF
+}
+
+control_file=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) show_help; exit 0 ;;
+    -*)        echo "Unknown argument: $1" >&2; show_help >&2; exit 2 ;;
+    *)
+      if [ -n "${control_file}" ]; then
+        echo "Only one control file may be given" >&2
+        show_help >&2
+        exit 2
+      fi
+      control_file="$1"; shift ;;
+  esac
+done
+
+if [ -z "${control_file}" ]; then
+  echo "A control JSON file is required" >&2
+  show_help >&2
+  exit 2
+fi
+if [ ! -f "${control_file}" ]; then
+  echo "Control file not found: ${control_file}" >&2
+  exit 2
+fi
+
+: "${KOSLI_HOST:?KOSLI_HOST must be set (e.g. https://app.kosli.com)}"
+: "${KOSLI_ORG:?KOSLI_ORG must be set (e.g. cyber-dojo)}"
+: "${KOSLI_API_TOKEN:?KOSLI_API_TOKEN must be set (org-admin token)}"
+
+# Derive the identifier (for the URL/messages), the POST payload (the file as-is,
+# validated/normalised), and the PUT payload (same fields minus identifier, which
+# lives in the URL). python3 keeps this dependency-free across CI and local use.
+identifier="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["identifier"])' "${control_file}")"
+post_payload="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' "${control_file}")"
+put_payload="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.pop("identifier",None); print(json.dumps(d))' "${control_file}")"
+
+base_url="${KOSLI_HOST}/api/v2/controls/${KOSLI_ORG}"
+response_file="$(mktemp)"
+trap 'rm --force "${response_file}"' EXIT
+
+kosli_curl() {
+  # $1 = HTTP method, $2 = url, $3 = json body
+  curl --silent --show-error \
+    --output "${response_file}" \
+    --write-out '%{http_code}' \
+    --user "${KOSLI_API_TOKEN}:unused" \
+    --header 'Content-Type: application/json' \
+    --request "$1" \
+    --data "$3" \
+    "$2"
+}
+
+echo "POST ${base_url} (create ${identifier})"
+status="$(kosli_curl POST "${base_url}" "${post_payload}")"
+
+if [ "${status}" = "201" ]; then
+  echo "Created ${identifier}:"
+  cat "${response_file}"
+  exit 0
+fi
+
+if [ "${status}" != "409" ]; then
+  echo "Unexpected status ${status} creating ${identifier}:" >&2
+  cat "${response_file}" >&2
+  exit 1
+fi
+
+echo "${identifier} already exists (409); updating via PUT"
+status="$(kosli_curl PUT "${base_url}/${identifier}" "${put_payload}")"
+
+if [ "${status}" != "200" ]; then
+  echo "Unexpected status ${status} updating ${identifier}:" >&2
+  cat "${response_file}" >&2
+  exit 1
+fi
+
+echo "Updated ${identifier}:"
+cat "${response_file}"
