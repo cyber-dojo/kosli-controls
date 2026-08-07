@@ -1,0 +1,8 @@
+{
+  "identifier": "SDLC-CTRL-0002",
+  "name": "binary provenance",
+  "description": "Every software artifact running in a production system has known provenance, established through cryptographic content-addressable identities.",
+  "links": {
+    "sdlc.kosli.com": "https://sdlc.kosli.com/controls/build/binary_provenance"
+  }
+}
