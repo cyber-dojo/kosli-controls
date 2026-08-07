@@ -25,4 +25,9 @@ jobs:
 
       - name: Create/Update controls
         run: |
-          bin/create-control controls/SDLC-CTRL-0022.json # snyk-container-scan
+          bin/create-control controls/SDLC-CTRL-0002.json # binary provenance
+          bin/create-control controls/SDLC-CTRL-0004.json # dependency management (sbom)
+          bin/create-control controls/SDLC-CTRL-0008.json # quality assurance (tests, coverage)
+          bin/create-control controls/SDLC-CTRL-0013.json # deployment
+          bin/create-control controls/SDLC-CTRL-0014.json # secrets management
+          bin/create-control controls/SDLC-CTRL-0022.json # vulnerability scanning (snyk)

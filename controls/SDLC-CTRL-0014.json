@@ -1,0 +1,8 @@
+{
+  "identifier": "SDLC-CTRL-0014",
+  "name": "secrets management",
+  "description": "Build and runtime secrets are stored securely in dedicated secrets management systems, with documented ownership, rotation schedules, and access controls.",
+  "links": {
+    "sdlc.kosli.com": "https://sdlc.kosli.com/controls/runtime/secrets_managment"
+  }
+}

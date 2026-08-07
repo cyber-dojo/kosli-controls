@@ -1,0 +1,8 @@
+{
+  "identifier": "SDLC-CTRL-0008",
+  "name": "quality assurance",
+  "description": "Functionality of software is assured through systematic testing prior to production deployment.",
+  "links": {
+    "sdlc.kosli.com": "https://sdlc.kosli.com/controls/release/quality"
+  }
+}

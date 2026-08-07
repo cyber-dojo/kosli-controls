@@ -1,0 +1,8 @@
+{
+  "identifier": "SDLC-CTRL-0013",
+  "name": "deployment",
+  "description": "Deployment controls are enforced in the pipeline and at runtime to ensure only compliant, approved software is deployed to production.",
+  "links": {
+    "sdlc.kosli.com": "https://sdlc.kosli.com/controls/runtime/deployment_controls"
+  }
+}

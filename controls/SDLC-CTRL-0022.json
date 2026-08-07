@@ -1,6 +1,8 @@
 {
   "identifier": "SDLC-CTRL-0022",
-  "name": "snyk container scan",
+  "name": "vulnerability scanning",
   "description": "Container images are scanned for operating system and application-level vulnerabilities as part of the build and release processes, and also live in their runtime environments",
-  "links": null
+  "links": {
+    "sdlc.kosli.com": "https://sdlc.kosli.com/controls/release/vulnerability_scanning_containers"
+  }
 }

@@ -1,0 +1,8 @@
+{
+  "identifier": "SDLC-CTRL-0004",
+  "name": "dependency management",
+  "description": "Every dependency is defined securely, managed, and auditable as part of the software development lifecycle.",
+  "links": {
+    "sdlc.kosli.com": "https://sdlc.kosli.com/controls/build/dependencies"
+  }
+}
