@@ -12,16 +12,27 @@ on:
 env:
   KOSLI_ORG:       ${{ vars.KOSLI_ORG }}               # cyber-dojo
   KOSLI_HOST:      ${{ vars.KOSLI_HOST }}              # https://app.kosli.com
-  KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
 
 jobs:
 
   create-controls:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 1
+
+      # Only an org admin can create or update a control, so this job acts as
+      # the admin service account in vars.KOSLI_ADMIN_SERVICE_ACCOUNT, whose
+      # trust rules admit only this workflow on main. The step exports one
+      # token per host in KOSLI_HOST, comma-joined, as bin/create-control reads.
+      - name: Get Kosli admin credentials
+        uses: cyber-dojo/kosli-credentials@main
+        with:
+          kosli_service_account: ${{ vars.KOSLI_ADMIN_SERVICE_ACCOUNT }}
 
       - name: Create/Update controls
         run: |
@@ -30,4 +41,5 @@ jobs:
           bin/create-control controls/SDLC-CTRL-0008.json # quality assurance (tests, coverage)
           bin/create-control controls/SDLC-CTRL-0013.json # deployment
           bin/create-control controls/SDLC-CTRL-0014.json # secrets management
+          bin/create-control controls/SDLC-CTRL-0018.json # drift detection
           bin/create-control controls/SDLC-CTRL-0022.json # vulnerability scanning (snyk)
