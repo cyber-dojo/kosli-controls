@@ -1,0 +1,8 @@
+{
+  "identifier": "SDLC-CTRL-0018",
+  "name": "drift detection",
+  "description": "Infrastructure and configuration are continuously monitored for drift from the approved baseline defined as code, detecting unauthorised or unintended changes.",
+  "links": {
+    "sdlc.kosli.com": "https://sdlc.kosli.com/controls/runtime/drift_detection"
+  }
+}
