@@ -107,7 +107,7 @@ kosli_curl() {
   curl --silent --show-error \
     --output "${response_file}" \
     --write-out '%{http_code}' \
-    --user "$4:unused" \
+    --header "Authorization: Bearer $4" \
     --header 'Content-Type: application/json' \
     --request "$1" \
     --data "$3" \
